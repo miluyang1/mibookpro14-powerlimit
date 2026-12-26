@@ -1,0 +1,76 @@
+#!/bin/bash
+# Only the verified native BAT0 interface is used. Run as root via systemd.
+set -euo pipefail
+PATH=/usr/sbin:/usr/bin
+umask 022
+bat=/sys/class/power_supply/BAT0
+attr=$bat/charge_control_end_threshold
+dir=/var/lib/xiaomi-charge-wmi
+state=$dir/limit
+pause=/run/xiaomi-charge-wmi.sleep
+exec 9>/run/xiaomi-charge-wmi.lock
+flock -w 18 9
+valid() { [[ $1 =~ ^(40|[5-9][0-9]|100)$ ]]; }
+read_limit() {
+    [[ -L $bat/extensions/xiaomi-charge-wmi && -r $attr ]] &&
+        read -r actual < "$attr" && valid "$actual"
+}
+save() {
+    read_limit || { echo "无法读取 BAT0，保留已有记录" >&2; return 1; }
+    if [[ -f $state ]]; then
+        local saved
+        saved=$(cat "$state")
+        if [[ $saved == "$actual" ]]; then return 0; fi
+        if valid "$saved" && [[ $saved != *0 && $(cat /sys/module/xiaomi_charge_wmi/parameters/hybrid) != Y ]]; then
+            echo "仅支持 WMI 档位，保留原有 $saved% 记录" >&2
+            return 0
+        fi
+    fi
+    tmp=$(mktemp "$dir/limit.XXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    printf '%s\n' "$actual" > "$tmp"
+    chmod 0644 "$tmp"
+    mv -fT "$tmp" "$state"
+    echo "已保存硬件回读值 $actual%"
+}
+restore() {
+    local target attempt
+    if [[ -f $state ]]; then
+        target=$(cat "$state")
+        valid "$target" || { echo "上限记录无效，未写入硬件" >&2; return 1; }
+        if [[ -r /sys/module/xiaomi_charge_wmi/parameters/hybrid &&
+              $(cat /sys/module/xiaomi_charge_wmi/parameters/hybrid) == N &&
+              $target != *0 ]]; then
+            echo "本次启动不支持 $target%，保留记录" >&2
+            return 1
+        fi
+    else
+        target=
+    fi
+    for attempt in {1..15}; do
+        if read_limit; then
+            if [[ -z $target ]]; then save; return; fi
+            if [[ $actual != "$target" ]]; then
+                echo "$1 时上限为 $actual%，正在恢复 $target%"
+                printf '%s\n' "$target" > "$attr" || { sleep 1; continue; }
+            fi
+            sleep 0.5
+            if read_limit && [[ $actual == "$target" ]]; then
+                echo "$1 后已确认上限 $actual%"
+                return 0
+            fi
+        elif [[ $1 == 开机 && ! -d /sys/module/xiaomi_charge_wmi && ( $attempt == 1 || $attempt == 5 || $attempt == 10 ) ]]; then
+            modprobe xiaomi_charge_wmi || true
+        fi
+        sleep 1
+    done
+    echo "无法确认 BAT0 上限，保留已有记录" >&2
+    return 1
+}
+case ${1:-} in
+    boot) restore 开机; rm -f "$pause" ;;
+    save) [[ -e $pause ]] || save ;;
+    pre)  [[ -e $pause ]] || save; touch "$pause" ;;
+    post) sleep 1; restore 唤醒; rm -f "$pause" ;;
+    *) exit 64 ;;
+esac

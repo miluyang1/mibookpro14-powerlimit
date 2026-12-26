@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch Xiaomi BAT0 charge limit writes
+Requires=xiaomi-limit.service
+After=xiaomi-limit.service
+[Path]
+PathChanged=/sys/class/power_supply/BAT0/charge_control_end_threshold
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Restore Xiaomi BAT0 charge limit on boot
+After=systemd-modules-load.service local-fs.target dkms.service
+Before=display-manager.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+StateDirectory=xiaomi-charge-wmi
+ExecStart=/usr/bin/bash /usr/local/libexec/xiaomi-charge-state boot
+ExecStop=/usr/bin/bash /usr/local/libexec/xiaomi-charge-state save
+[Install]
+WantedBy=multi-user.target

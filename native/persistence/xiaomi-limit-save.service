@@ -1,0 +1,7 @@
+[Unit]
+Description=Save verified Xiaomi BAT0 charge limit
+Requires=xiaomi-limit.service
+After=xiaomi-limit.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash /usr/local/libexec/xiaomi-charge-state save

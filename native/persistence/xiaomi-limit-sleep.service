@@ -1,0 +1,14 @@
+[Unit]
+Description=Save and restore Xiaomi BAT0 charge limit across sleep
+Requisite=xiaomi-limit.service
+After=xiaomi-limit.service
+Before=sleep.target
+StopWhenUnneeded=yes
+ConditionPathExists=/var/lib/xiaomi-charge-wmi/limit
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/bash /usr/local/libexec/xiaomi-charge-state pre
+ExecStop=/usr/bin/bash /usr/local/libexec/xiaomi-charge-state post
+[Install]
+WantedBy=sleep.target

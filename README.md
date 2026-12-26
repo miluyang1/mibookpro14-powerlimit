@@ -1,83 +1,100 @@
-# 小米 Book Pro 14 电源管理
+# Xiaomi Book Pro 14 power management for Linux
 
-本项目为 **Xiaomi Book Pro 14（TM2424）** 提供两项独立功能。原生 WMI + EC 驱动让 KDE 能通过标准电池接口设置充电上限。PowerDevil 在接通或断开电源时调用脚本，切换 CPU 封装功耗限制和内屏刷新率。
+English | [简体中文](README.zh-CN.md)
 
-验证环境为 Fedora 45、KDE Plasma 6.8.4 和 Linux 7.3.11。驱动只匹配指定机型。请从项目根目录执行以下命令。
+Two independent tools for the **Xiaomi Book Pro 14 (TM2424)**:
 
-## 安装前注意事项
+- A WMI + EC kernel driver exposes a battery charge limit through the standard Linux battery interface. KDE Plasma can adjust it directly.
+- KDE PowerDevil scripts switch CPU package power limits and the internal display refresh rate when you plug in or unplug the charger.
 
-- 本项目为非官方实验性驱动，涉及内核模块和嵌入式控制器（EC）写入。请先核对主板型号 TM2424、BIOS 和 EC 版本。其他同名机型请勿绕过驱动检查。
-- 安装前记录原充电上限，保留可启动的旧内核。启用 Secure Boot 时，请先确认系统信任 DKMS 模块签名。卸载驱动不会重置硬件上限，如需取消限制请先设置为 100% 并回读。
-- 首次设置和固件更新后，请接电观察到达上限时是否停充。若超过上限仍持续充电，请断开电源并检查驱动和固件。避免多个电源工具同时写入阈值或功耗限制。
-- CPU 脚本仅适用于对应的 Intel RAPL 接口和屏幕模式。仅向必要用户授予写权限，请勿开放全局写入权限或以 root 运行桌面脚本。
-- 提交问题时只提供必要的版本、错误信息和回读结果。请移除用户名、主机名、序列号、UUID 和个人路径，勿上传完整 ACPI 表或系统日志。
+Tested on Fedora 45 with KDE Plasma 6.8.4 and Linux 7.3.11. Run the commands below from the repository root.
 
-## 在 KDE 中设置充电上限
+## Before you install
 
-已安装驱动时，打开 **系统设置 → 电源管理 → 配置高级设置… → 充电上限**，修改“高于此电量时停止充电”，点击“应用”。
+This unofficial, experimental driver writes to the embedded controller (EC). Check the board, BIOS and EC versions first. The tested combination is **TM2424, BIOS XMAPT4B0P0B0B, EC 1.11**. Keep the hardware checks in place even if another laptop has the same product name.
 
-在已验证的 BIOS `XMAPT4B0P0B0B` 上，驱动 1.2.0 支持 **50% 到 100% 的任意整数**，例如 75% 或 83%。100% 表示取消限制。电池高于新上限时会停止充电，电量不会立即降低。
+- Record your current charge limit and keep a bootable older kernel. With Secure Boot enabled, make sure the kernel trusts the DKMS signing key.
+- After initial setup or a firmware update, observe whether charging actually stops at the limit. If charging continues beyond it, unplug the charger and check the firmware and driver. Avoid running multiple tools that write the same settings.
+- The CPU scripts require compatible Intel RAPL controls and display modes. Grant write access only to the intended user. Never make the controls world-writable or run the desktop scripts as root.
 
-- 运行 `./native/check.sh` 确认“EC 扩展 Y”，并对照 BAT0 和 PowerDevil 的读数。
-- 如果更新后的固件无法通过兼容性检查，驱动会禁用 EC 写入。若 WMI 接口仍兼容，则只支持预设档位。此时 KDE 可选的有效值为 50%、60%、70%、80%、90%、100%。中间值会被拒绝。
-- 内核接口另支持 40%，本机 KDE 控件最低为 50%。固件没有单独的起充阈值。
+## Set a charge limit in KDE
+
+Install DKMS, GCC, Make and the development files for the running kernel. On Fedora:
 
 ```bash
-# 首次安装或升级当前内核的驱动
+sudo dnf install dkms gcc make "kernel-devel-$(uname -r)"
 sudo ./native/install.sh
 
-# 安装开机和睡眠唤醒自动恢复服务
+# Optional: restore the limit at boot and after resume
 sudo ./native/persistence/install.sh
+```
 
-# 在当前 KDE 会话中核对驱动和上限
+Open **System Settings → Power Management → Advanced Power Settings → Charge Limit**, set the stop threshold and click **Apply**. Check the result in your KDE session:
+
+```bash
 ./native/check.sh
-
-# 只读取硬件上限
 cat /sys/class/power_supply/BAT0/charge_control_end_threshold
 ```
 
-安装前请确认已具备 DKMS、GCC、make 和当前内核的开发文件。详见[驱动安装、实测与卸载](native/README.md)。
+Compare the BAT0 and PowerDevil readings. Driver 1.2.0 supports the following settings:
 
-## 更新内核或 BIOS
+| Mode reported by the check script | Valid limits in KDE |
+| --- | --- |
+| WMI + EC (`EC 扩展 Y`) | 50–100% in 1% steps |
+| WMI only (`EC 扩展 N`) | 50%, 60%, 70%, 80%, 90%, 100% |
 
-- **升级内核后、重启前**，运行 `./native/check-kernels.sh`。确认目标内核的 DKMS 安装状态和模块版本。若缺少开发包，请安装与目标版本对应的 kernel-devel。可用 `sudo ./native/install.sh all-kernels` 为全部已安装的 Fedora 内核补装模块。
-- **重启后**，运行 `./native/check.sh` 确认当前模块、EC 模式、BAT0、PowerDevil 和保存记录。安装成功不能替代实际启动测试。
-- **升级 BIOS 后**，即使机型相同，EC 接口也可能改变。若仅剩 WMI 模式，非整十上限可能无法恢复，磁盘记录仍会保留。请核对 BAT0 的实际读数。详见[兼容性检查](native/README.md#更新兼容性)。
+100% disables the limit. Lowering the limit below the current charge stops charging without forcing a discharge. The kernel interface also accepts 40%. The firmware has no separate start threshold.
 
-## 自动恢复充电上限
+The optional systemd service watches writes to BAT0, saves the value read back from hardware and restores it at boot or resume only if it changed. This includes 100%. There is no background polling.
 
-在 KDE 点击“应用”后，systemd 监听 BAT0 上限写入，保存硬件实际返回的值。开机和睡眠唤醒时会核对已保存的上限，仅在不一致时写回。无需手动同步，也没有后台轮询。选择 100% 取消限制同样会保存。
+## Kernel and BIOS updates
 
-用 `./native/check.sh` 核对固件、KDE 和磁盘记录。日志和卸载命令见[自动恢复说明](native/README.md#自动恢复)。
+- **Before rebooting into a new kernel**, run `./native/check-kernels.sh`. Check that DKMS installed a matching module. Install any missing kernel-devel packages. To build for all installed Fedora kernels, run `sudo ./native/install.sh all-kernels`.
+- **After reboot**, run `./native/check.sh` to verify the loaded module, EC mode, BAT0, PowerDevil and saved limit.
+- **After a BIOS update**, the driver disables EC writes if the firmware checks fail. If WMI still works, only the presets above are available in KDE. Other values are rejected. A saved limit such as 75% stays on disk but may no longer apply. Check the actual BAT0 value.
 
-## 接电与电池模式
+To remove the driver and restore service, run `sudo ./native/install.sh uninstall`. The hardware limit and saved record remain. To remove the charge cap, set it to 100% and verify the reading **before** uninstalling. See the [driver guide in Chinese](native/README.md) for details and test results.
 
-| PowerDevil 配置 | 调用脚本 | PL1 长期限制 | PL2 短期限制 | 内屏模式 |
+## Switch power profiles
+
+| Power source | PowerDevil script | PL1 sustained | PL2 short-term | Internal display |
 | --- | --- | ---: | ---: | --- |
-| 接通电源 | [cpu_balance.sh](cpu_balance.sh) | 35 W | 45 W | 3120 × 2080，120 Hz |
-| 使用电池 | [cpu_powersave.sh](cpu_powersave.sh) | 8 W | 14 W | 3120 × 2080，60 Hz |
+| AC | [cpu_balance.sh](cpu_balance.sh) | 35 W | 45 W | 3120 × 2080 at 120 Hz |
+| Battery | [cpu_powersave.sh](cpu_powersave.sh) | 8 W | 14 W | 3120 × 2080 at 60 Hz |
 
-在 KDE 电源管理中，分别将两个配置的“加载配置时运行脚本”设为对应脚本的绝对路径。两个入口共用同目录的 [cpu_profile.sh](cpu_profile.sh)。修改功耗或刷新率时，只需编辑该文件开头的参数，功耗单位为微瓦。移动项目后请同步更新 PowerDevil 中的路径。
+In KDE Power Management, configure each profile to run the corresponding script by absolute path when the profile loads. Update both paths if you move the repository. Keep [cpu_profile.sh](cpu_profile.sh) alongside the two scripts. Edit its settings to change power limits (in microwatts) or refresh rates.
 
-脚本在普通用户的 KDE 会话中运行，依赖 Bash、`kscreen-doctor`、`jq`、`timeout` 和 `flock`。本机通过 `/etc/udev/rules.d/60-rapl-write-permissions.rules` 授予用户下列两个文件的写权限。
+Run the scripts as your desktop user. They require Bash, `kscreen-doctor`, `jq`, `timeout` and `flock`. Check that your user can write both RAPL controls. The test machine uses a local udev rule for this permission. The repository does not install that rule.
 
 ```bash
 ls -l /sys/class/powercap/intel-rapl:0/constraint_{0,1}_power_limit_uw
 ```
 
-脚本分别检查功耗和屏幕设置。即使内屏断开，脚本也会尝试设置功耗。RAPL 回读值表示 CPU 封装的功耗限制，整机耗电还包括屏幕等部件。刷新率通过 KScreen 的 `currentModeId` 核对，允许小于 0.1 Hz 的误差。
+The scripts check both settings independently, so they can apply CPU limits with the internal display disconnected. RAPL values cap CPU package power. Whole-system consumption also includes the display and other components. The scripts verify the active KScreen mode using `currentModeId` with a refresh rate tolerance below 0.1 Hz.
 
-## 验证和排查
+## Troubleshooting and tests
 
 ```bash
-# 查看本次启动以来的自动切换记录
+# PowerDevil logs for this boot (the scripts log in Chinese)
 journalctl --user -b -u plasma-powerdevil -g '功耗回读|显示回读|电源配置'
 
-# 查看当前屏幕模式，星号标记正在使用的模式
+# An asterisk marks the active display mode
 kscreen-doctor -o
 
-# 使用模拟的 BAT0、RAPL 与 KScreen 运行测试，不更改硬件设置
+# Simulated BAT0, RAPL and KScreen tests without hardware writes
 python3 -B -m unittest discover -s tests -v
 ```
 
-脚本退出码为 0 表示两项均通过，1 表示功耗设置或配置锁失败，2 表示显示设置失败，3 表示功耗和显示均失败。
+Profile script exit codes: 0 for success, 1 for a power or lock failure, 2 for a display failure, and 3 if both power and display settings failed.
+
+When reporting an issue, share only relevant versions, errors and readings. Remove usernames, hostnames, serial numbers, UUIDs and personal paths. Keep full ACPI dumps and system logs private.
+
+## Acknowledgments and GPT assistance
+
+Thanks to Xecuss for documenting the Xiaomi Book Pro 14 WMI charging protocol and sharing a working implementation in the [original mibookpro14-powerlimit project](https://github.com/Xecuss/mibookpro14-powerlimit). Its WMI device identifier, WMAA method and charge-limit request formats informed this implementation. See the [original project's licensing notes](https://github.com/Xecuss/mibookpro14-powerlimit#license-and-credits) for its per-file terms.
+
+OpenAI GPT (Codex) assisted with ACPI/WMI analysis, driver and script development, test design and documentation. Hardware testing covered a limited set of firmware versions and charge thresholds. Simulated tests cannot confirm that a battery physically stops charging.
+
+## License
+
+[GNU General Public License version 2 only](LICENSE) (`GPL-2.0-only`).

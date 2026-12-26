@@ -1,6 +1,6 @@
 # Xiaomi Book Pro 14 原生 WMI + EC 充电驱动
 
-`xiaomi_charge_wmi` 为 BAT0 注册标准属性 `charge_control_end_threshold`。使用方法见[项目说明](../README.md#在-kde-中设置充电上限)。已验证机型为 XIAOMI Xiaomi Book Pro 14，主板 TM2424，BIOS XMAPT4B0P0B0B。
+`xiaomi_charge_wmi` 为 BAT0 注册标准属性 `charge_control_end_threshold`。使用方法见[项目说明](../README.zh-CN.md#在-kde-中设置充电上限)。已验证机型为 XIAOMI Xiaomi Book Pro 14，主板 TM2424，BIOS XMAPT4B0P0B0B。
 
 ## 充电上限与实测
 

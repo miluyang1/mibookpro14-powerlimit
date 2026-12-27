@@ -59,8 +59,6 @@ restore() {
                 echo "$1 后已确认上限 $actual%"
                 return 0
             fi
-        elif [[ $1 == 开机 && ! -d /sys/module/xiaomi_charge_wmi && ( $attempt == 1 || $attempt == 5 || $attempt == 10 ) ]]; then
-            modprobe xiaomi_charge_wmi || true
         fi
         sleep 1
     done

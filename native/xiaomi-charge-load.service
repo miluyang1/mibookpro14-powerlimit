@@ -1,0 +1,13 @@
+[Unit]
+Description=Load Xiaomi charge control after DKMS and verify BAT0
+After=dkms.service systemd-modules-load.service
+Before=xiaomi-limit.service display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=55
+ExecStart=/usr/bin/bash /usr/local/libexec/xiaomi-charge-load
+
+[Install]
+WantedBy=multi-user.target

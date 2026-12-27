@@ -15,7 +15,8 @@ printf '已加载版本 %s，EC 扩展 %s\n' "$(cat "/sys/module/$mod/version")"
 [[ $limit =~ ^(40|[5-9][0-9]|100)$ ]] || check '上限超出可用范围'
 [[ $hybrid == Y || $limit == *0 ]] || check 'WMI 模式回读异常'
 printf 'BAT0 充电上限 %s%%\n' "$limit"
-grep -qx "$mod" "/etc/modules-load.d/$mod.conf" || check '未配置自动加载'
+systemctl is-enabled --quiet xiaomi-charge-load.service || check '未配置自动加载'
+systemctl is-active --quiet xiaomi-charge-load.service || check "加载服务未就绪"
 driver=$(readlink -f /sys/bus/wmi/devices/B60BFB48-3E5B-49E4-A0E9-8CFFE1B3434B-*/driver)
 printf 'WMI 主驱动 %s\n' "${driver##*/}"
 [[ ${driver##*/} == bitland-mifs-wmi ]] || check 'WMI 主驱动与预期不同'

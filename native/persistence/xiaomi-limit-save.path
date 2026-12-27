@@ -1,5 +1,11 @@
 [Unit]
 Description=Watch Xiaomi BAT0 charge limit writes
+# The watcher must start after boot restore, which runs after basic.target.
+# The implicit Before=paths.target would create a cycle through basic.target.
+DefaultDependencies=no
+After=sysinit.target
+Before=shutdown.target
+Conflicts=shutdown.target
 Requires=xiaomi-limit.service
 After=xiaomi-limit.service
 [Path]

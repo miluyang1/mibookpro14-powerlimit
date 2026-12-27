@@ -1,6 +1,7 @@
 [Unit]
 Description=Restore Xiaomi BAT0 charge limit on boot
-After=systemd-modules-load.service local-fs.target dkms.service
+Requires=xiaomi-charge-load.service
+After=xiaomi-charge-load.service local-fs.target
 Before=display-manager.service
 [Service]
 Type=oneshot

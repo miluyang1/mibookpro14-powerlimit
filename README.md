@@ -36,7 +36,7 @@ Open **System Settings → Power Management → Advanced Power Settings → Char
 cat /sys/class/power_supply/BAT0/charge_control_end_threshold
 ```
 
-Compare the BAT0 and PowerDevil readings. Driver 1.2.0 supports the following settings:
+Compare the BAT0 and PowerDevil readings. Driver 1.2.1 supports the following settings:
 
 | Mode reported by the check script | Valid limits in KDE |
 | --- | --- |
@@ -46,6 +46,12 @@ Compare the BAT0 and PowerDevil readings. Driver 1.2.0 supports the following se
 100% disables the limit. Lowering the limit below the current charge stops charging without forcing a discharge. The kernel interface also accepts 40%. The firmware has no separate start threshold.
 
 The optional systemd service watches writes to BAT0, saves the value read back from hardware and restores it at boot or resume only if it changed. This includes 100%. There is no background polling.
+
+At boot, `xiaomi-charge-load.service` waits for DKMS and checks that BAT0 reports a valid limit before the graphical login starts. If the control is missing, check `journalctl -b -u xiaomi-charge-load -u xiaomi-limit` and reopen System Settings after the interface is available.
+
+### Upgrading from 1.2.0
+
+Run `sudo ./native/install.sh all-kernels` on Fedora with matching kernel development packages. This replaces the old early module load and updates the restore service if installed. After reboot, run `./native/check.sh` in your KDE session. On the tested TM2424, version 1.2.1 loaded before graphical login and restored the saved threshold after the firmware reset it to 100%.
 
 ## Kernel and BIOS updates
 

@@ -18,7 +18,7 @@ grep -qx 'AUTOINSTALL="yes"' "$src/dkms.conf" || warn "DKMS 自动构建配置�
 for file in Makefile dkms.conf "$mod.c"; do
     cmp -s "$file" "$src/$file" || warn "安装源码与项目的 $file 不一致"
 done
-grep -qx "$mod" "/etc/modules-load.d/$mod.conf" || warn '未配置自动加载'
+systemctl is-enabled --quiet xiaomi-charge-load.service || warn '未配置自动加载'
 check_kernel() {
     local k=$1 info
     [[ -f /lib/modules/$k/build/Makefile ]] || { warn "$k 缺少 kernel-devel"; return; }

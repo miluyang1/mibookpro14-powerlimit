@@ -4,7 +4,7 @@
 
 ## 充电上限与实测
 
-驱动 1.2.0 使用 KDE 原生控件和 BAT0 的同一个读写接口。可用范围取决于本机 BIOS 和 ACPI 方法。
+驱动 1.2.1 使用 KDE 原生控件和 BAT0 的同一个读写接口。可用范围取决于本机 BIOS 和 ACPI 方法。
 
 | `/sys/module/xiaomi_charge_wmi/parameters/hybrid` | KDE 可用值 | 条件 |
 | --- | --- | --- |
@@ -24,9 +24,15 @@ sudo dnf install "kernel-devel-$(uname -r)" dkms gcc make
 sudo ./native/install.sh
 ```
 
-安装器将源码复制到 `/usr/src/xiaomi_charge_wmi-1.2.0`，由 DKMS 为当前内核编译并加载模块。支持从 1.0.0 或 1.1.0 升级。验证成功后，`/etc/modules-load.d/xiaomi_charge_wmi.conf` 负责开机加载。默认安装和开机加载只读取上限。断电后是否保留设置由固件决定。
+安装器将源码复制到 `/usr/src/xiaomi_charge_wmi-1.2.1`，由 DKMS 为当前内核编译并加载模块。支持从 1.0.0、1.1.0 或 1.2.0 升级。1.2.1 会撤销本项目旧版的 modules-load.d 配置，改用 `xiaomi-charge-load.service` 在 DKMS 完成后、登录界面启动前加载模块。若固件或 BAT0 尚未就绪，服务约每两秒重试，等待约 45 秒。加载服务只读取上限。若已安装恢复服务，后者会在接口可读后恢复保存值，然后启动写入监听。断电后是否保留设置由固件决定。
 
 如需在安装时额外验证实际写入，可改用 `sudo ./native/install.sh verify75`。该选项仅用于支持 EC 扩展的固件，会暂时设置 75%，保持 15 秒并回读，随后恢复原值。请保持接电，不要同时从其他入口修改上限。
+
+### 1.2.1 启动修复
+
+- EC 报告保护关闭，但上限字段为零或保留旧值时，驱动通过 WMI 查询并复查启用位。无法确认时返回错误，保留磁盘记录。
+- 写入监听在恢复完成后才启动，移除了经 `paths.target` 和 `basic.target` 形成的循环依赖。
+- 在 TM2424、Fedora 45、Linux 7.3.11 上实测重启通过。可用 `journalctl -b -u dkms.service -u xiaomi-charge-load.service -u xiaomi-limit.service -u xiaomi-limit-save.path` 核对本次加载、恢复和监听的顺序。
 
 ## 更新兼容性
 
@@ -39,7 +45,7 @@ DKMS 的 `AUTOINSTALL` 已开启。Fedora 的 `40-dkms.install` 在安装新内�
 ./native/check.sh
 ```
 
-第一个命令检查本机安装钩子、源码、开发包、DKMS 状态及模块版本和 vermagic。第二个命令只检查运行中的内核和电源管理。若检查失败，先保留可用内核，查看 `journalctl -b -u dkms.service -u xiaomi-limit.service`。开发文件齐全时可执行 `sudo ./native/install.sh all-kernels` 批量构建和安装。内核 API 变化可能需要改动源码。Secure Boot 若因固件更新而开启，需要另行确认 DKMS 签名受信任。
+第一个命令检查本机安装钩子、源码、开发包、DKMS 状态及模块版本和 vermagic。第二个命令只检查运行中的内核和电源管理。若检查失败，先保留可用内核，查看 `journalctl -b -u dkms.service -u xiaomi-charge-load.service -u xiaomi-limit.service`。开发文件齐全时可执行 `sudo ./native/install.sh all-kernels` 批量构建和安装。内核 API 变化可能需要改动源码。Secure Boot 若因固件更新而开启，需要另行确认 DKMS 签名受信任。
 
 ### 固件
 

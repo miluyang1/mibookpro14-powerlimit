@@ -207,9 +207,19 @@ static int limit_read(void)
 	if (!(flags & 1)) {
 		if (pct == 100)
 			return 100;
-		/* Some cold boots may leave the disabled field uninitialized. */
-		if (!pct && flags && wmi_limit_read() == 100)
-			return 100;
+		/*
+		 * A cold EC may leave HBDA unset or retain the last threshold
+		 * with protection off. LONL can legitimately be zero. Require
+		 * an independent WMI GET and recheck the enable bit before
+		 * reporting a disabled limit. Never infer 100 from zeros alone.
+		 */
+		if ((!pct || valid_limit(pct)) && wmi_limit_read() == 100) {
+			flags = ec_field_read(lonl);
+			if (flags >= 0 && !(flags & 1))
+				return 100;
+		}
+		pr_warn_ratelimited("inconsistent EC state: LONL=%d HBDA=%d\n",
+				    flags, pct);
 		return -EIO;
 	}
 	if (!valid_limit(pct) || pct == 100)
@@ -433,4 +443,4 @@ module_exit(xiaomi_charge_exit);
 
 MODULE_DESCRIPTION("Xiaomi Book Pro 14 TM2424 WMI battery charge limit");
 MODULE_LICENSE("GPL");
-MODULE_VERSION("1.2.0");
+MODULE_VERSION("1.2.1");

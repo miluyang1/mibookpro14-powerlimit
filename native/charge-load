@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-only
+# Do not write a charge limit here. The optional restore unit owns that step.
+set -eu
+PATH=/usr/sbin:/usr/bin
+bat=/sys/class/power_supply/BAT0
+mod=xiaomi_charge_wmi
+deadline=$((SECONDS + 45))
+while :; do
+    if [[ -d $bat && ! -d /sys/module/$mod ]]; then
+        modprobe "$mod" || echo "等待充电控制固件就绪" >&2
+    fi
+    if [[ -L $bat/extensions/xiaomi-charge-wmi ]] &&
+       read -r limit < "$bat/charge_control_end_threshold" &&
+       [[ $limit =~ ^(40|[5-9][0-9]|100)$ ]]; then
+        echo "BAT0 充电上限接口已就绪，当前 $limit%"
+        exit 0
+    fi
+    (( SECONDS < deadline )) || break
+    sleep 2
+done
+echo "未能加载 $mod 或读取 BAT0，请检查 journalctl -k -b -g $mod" >&2
+exit 1

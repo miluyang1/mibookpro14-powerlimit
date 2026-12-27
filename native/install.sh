@@ -6,10 +6,13 @@ PATH=/usr/sbin:/usr/bin
 umask 022
 cd "$(dirname -- "$0")"
 mod=xiaomi_charge_wmi
-ver=1.2.0
+ver=1.2.1
 kernel=$(uname -r)
 src=/usr/src/$mod-$ver
 auto=/etc/modules-load.d/$mod.conf
+unit=xiaomi-charge-load.service
+loader=/usr/local/libexec/xiaomi-charge-load
+dest=/etc/systemd/system/$unit
 bat=/sys/class/power_supply/BAT0
 attr=$bat/charge_control_end_threshold
 link=$bat/extensions/xiaomi-charge-wmi
@@ -21,6 +24,11 @@ case ${1:-install} in
     uninstall)
         if [[ -f /etc/systemd/system/xiaomi-limit.service ]]; then
             ./persistence/install.sh uninstall
+        fi
+        if [[ -f $dest ]]; then
+            systemctl disable --now "$unit"
+            rm -f -- "$dest" "$loader"
+            systemctl daemon-reload
         fi
         if [[ -d /sys/module/$mod ]]; then
             rmmod "$mod"
@@ -50,7 +58,7 @@ esac
 old=
 if [[ -f /sys/module/$mod/version ]]; then
     old=$(cat "/sys/module/$mod/version")
-    [[ $old == 1.0.0 || $old == 1.1.0 || $old == "$ver" ]] || die "已加载不同版本 $old，停止覆盖"
+    [[ $old == 1.0.0 || $old == 1.1.0 || $old == 1.2.0 || $old == "$ver" ]] || die "已加载不同版本 $old，停止覆盖"
 fi
 if [[ -e $src ]]; then
     for file in "${files[@]}"; do
@@ -67,6 +75,8 @@ watching=0
 if systemctl is-active --quiet xiaomi-limit-save.path; then
     watching=1
 fi
+previous=$(modinfo -F version "$mod" 2>/dev/null || true)
+migrating=0
 loaded_here=0
 restore=
 cleanup() {
@@ -79,6 +89,7 @@ cleanup() {
     fi
     if (( rc != 0 )); then
         echo "安装验证失败，请检查 journalctl -k -b -g 'xiaomi_charge_wmi|TM2424'" >&2
+        if (( migrating )); then printf '%s\n' "$mod" > "$auto"; fi
         if (( loaded_here )); then rmmod "$mod"; fi
         if [[ -n $old && $old != "$ver" ]]; then
             if [[ $(modinfo -F version "$mod") != "$old" ]]; then
@@ -108,6 +119,11 @@ for k in "${kernels[@]}"; do
         pending+=(-k "$k")
     fi
 done
+# Drop the legacy early load before DKMS regenerates the initramfs.
+if [[ -f $auto ]]; then
+    rm -- "$auto"
+    migrating=1
+fi
 if (( ${#pending[@]} )); then
     dkms build -m "$mod" -v "$ver" "${pending[@]}"
     dkms install -m "$mod" -v "$ver" "${pending[@]}"
@@ -125,8 +141,8 @@ if [[ -n $old && $old != "$ver" ]]; then
     done
 fi
 if [[ ! -d /sys/module/$mod ]]; then
-    modprobe "$mod"
     loaded_here=1
+    /usr/bin/bash ./charge-load
 fi
 for i in {1..50}; do
     if [[ -L $link && -f $attr ]]; then break; fi
@@ -149,13 +165,17 @@ if [[ ${1:-install} == verify75 ]]; then
     [[ $(cat "$attr") == "$restore" ]] || die "恢复上限失败"
     restore=
 fi
-printf '%s\n' "$mod" > "$auto"
-if command -v restorecon >/dev/null; then restorecon "$auto"; fi
+install -D -m 0755 charge-load "$loader"
+install -m 0644 "$unit" "$dest"
+if command -v restorecon >/dev/null; then restorecon "$loader" "$dest"; fi
+systemctl daemon-reload
+systemctl enable --now "$unit"
 if (( watching )); then systemctl start xiaomi-limit-save.path; fi
 trap - EXIT INT TERM HUP
 echo "已加载 $mod $ver，EC 扩展 $hybrid，当前充电上限 $value%。"
 # Only retire an inactive previous DKMS build after successful verification.
-if [[ -n $old && $old != "$ver" && -d /var/lib/dkms/$mod/$old ]] &&
+old=${old:-$previous}
+if [[ $old =~ ^1\.[012]\.0$ && $old != "$ver" && -d /var/lib/dkms/$mod/$old ]] &&
    ! dkms status -m "$mod" -v "$old" | grep -q ': installed'; then
     dkms remove -m "$mod" -v "$old" --all
 fi

@@ -62,12 +62,16 @@ cat /sys/class/power_supply/BAT0/charge_control_end_threshold
 
 | PowerDevil 配置 | 调用脚本 | PL1 长期限制 | PL2 短期限制 | 内屏模式 |
 | --- | --- | ---: | ---: | --- |
-| 接通电源 | [cpu_balance.sh](cpu_balance.sh) | 35 W | 45 W | 3120 × 2080，120 Hz |
-| 使用电池 | [cpu_powersave.sh](cpu_powersave.sh) | 8 W | 14 W | 3120 × 2080，60 Hz |
+| 接通电源 | `power_profile.py balance` | 35 W | 45 W | 3120 × 2080，120 Hz |
+| 使用电池 / 低电量 | `power_profile.py powersave` | 6 W | 12 W | 3120 × 2080，60 Hz |
 
-在 KDE 电源管理中，分别将两个配置的“加载配置时运行脚本”设为对应脚本的绝对路径。两个入口共用同目录的 [cpu_profile.sh](cpu_profile.sh)。修改功耗或刷新率时，只需编辑该文件开头的参数，功耗单位为微瓦。移动项目后请同步更新 PowerDevil 中的路径。
+**从旧版升级时**，请替换 PowerDevil 接电、电池和低电量三个配置里的旧命令。旧版 Shell 入口已移除，电池模式默认功耗从 8 W / 14 W 调整为 6 W / 12 W。
 
-脚本在普通用户的 KDE 会话中运行，依赖 Bash、`kscreen-doctor`、`jq`、`timeout` 和 `flock`。本机通过 `/etc/udev/rules.d/60-rapl-write-permissions.rules` 授予用户下列两个文件的写权限。
+在 KDE 电源管理的“加载配置时运行脚本”中，输入 [power_profile.py](power_profile.py) 的绝对路径、空格和模式参数。接电填 `/实际路径/power_profile.py balance`，电池和低电量均填 `/实际路径/power_profile.py powersave`。在脚本开头的 `PROFILES` 中直接修改功耗（瓦）和刷新率（Hz）。
+
+切到电池模式时，脚本先保存内屏的 HDR、广色域和 SDR 亮度，再关闭 HDR 和广色域。重复触发或进入低电量模式时保留原记录。接电后恢复，回读确认成功后清除记录。
+
+脚本在普通用户的 KDE 会话中运行，依赖 Python 3 和 `kscreen-doctor`。本机通过 `/etc/udev/rules.d/60-rapl-write-permissions.rules` 授予用户下列两个文件的写权限。
 
 ```bash
 ls -l /sys/class/powercap/intel-rapl:0/constraint_{0,1}_power_limit_uw
@@ -88,7 +92,7 @@ kscreen-doctor -o
 python3 -B -m unittest discover -s tests -v
 ```
 
-脚本退出码为 0 表示两项均通过，1 表示功耗设置或配置锁失败，2 表示显示设置失败，3 表示功耗和显示均失败。
+脚本退出码为 0 表示两项均通过，1 表示功耗设置或配置锁失败，2 表示显示设置失败，3 表示功耗和显示均失败，64 表示参数错误。
 
 ## 致谢与 GPT 辅助说明
 

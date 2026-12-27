@@ -5,7 +5,7 @@ English | [简体中文](README.zh-CN.md)
 Two independent tools for the **Xiaomi Book Pro 14 (TM2424)**:
 
 - A WMI + EC kernel driver exposes a battery charge limit through the standard Linux battery interface. KDE Plasma can adjust it directly.
-- KDE PowerDevil scripts switch CPU package power limits and the internal display refresh rate when you plug in or unplug the charger.
+- A KDE PowerDevil script switches CPU package power limits and the internal display refresh rate when you plug in or unplug the charger.
 
 Tested on Fedora 45 with KDE Plasma 6.8.4 and Linux 7.3.11. Run the commands below from the repository root.
 
@@ -15,7 +15,7 @@ This unofficial, experimental driver writes to the embedded controller (EC). Che
 
 - Record your current charge limit and keep a bootable older kernel. With Secure Boot enabled, make sure the kernel trusts the DKMS signing key.
 - After initial setup or a firmware update, observe whether charging actually stops at the limit. If charging continues beyond it, unplug the charger and check the firmware and driver. Avoid running multiple tools that write the same settings.
-- The CPU scripts require compatible Intel RAPL controls and display modes. Grant write access only to the intended user. Never make the controls world-writable or run the desktop scripts as root.
+- The profile script requires compatible Intel RAPL controls and display modes. Grant write access only to the intended user. Never make the controls world-writable or run the desktop script as root.
 
 ## Set a charge limit in KDE
 
@@ -65,23 +65,27 @@ To remove the driver and restore service, run `sudo ./native/install.sh uninstal
 
 | Power source | PowerDevil script | PL1 sustained | PL2 short-term | Internal display |
 | --- | --- | ---: | ---: | --- |
-| AC | [cpu_balance.sh](cpu_balance.sh) | 35 W | 45 W | 3120 × 2080 at 120 Hz |
-| Battery | [cpu_powersave.sh](cpu_powersave.sh) | 8 W | 14 W | 3120 × 2080 at 60 Hz |
+| AC | `power_profile.py balance` | 35 W | 45 W | 3120 × 2080 at 120 Hz |
+| Battery / Low battery | `power_profile.py powersave` | 6 W | 12 W | 3120 × 2080 at 60 Hz |
 
-In KDE Power Management, configure each profile to run the corresponding script by absolute path when the profile loads. Update both paths if you move the repository. Keep [cpu_profile.sh](cpu_profile.sh) alongside the two scripts. Edit its settings to change power limits (in microwatts) or refresh rates.
+**Upgrading from the shell scripts?** Replace the old commands in all three PowerDevil profiles. The shell entry points have been removed. The battery defaults changed from 8 W / 14 W to 6 W / 12 W.
 
-Run the scripts as your desktop user. They require Bash, `kscreen-doctor`, `jq`, `timeout` and `flock`. Check that your user can write both RAPL controls. The test machine uses a local udev rule for this permission. The repository does not install that rule.
+In KDE Power Management, enter the absolute path to [power_profile.py](power_profile.py) followed by a space and the mode in each profile’s load command. For example, use `/path/to/power_profile.py balance` on AC. Set both battery profiles to `/path/to/power_profile.py powersave`. Edit `PROFILES` to change watts and Hz.
+
+Battery mode saves the internal panel’s HDR, wide color gamut and SDR brightness settings before disabling HDR and wide color gamut. Repeated battery events preserve that snapshot. AC mode restores it and clears the snapshot after verification.
+
+Run the script as your desktop user with Python 3 and `kscreen-doctor`. Check that your user can write both RAPL controls. The test machine uses a local udev rule for this permission. The repository does not install that rule.
 
 ```bash
 ls -l /sys/class/powercap/intel-rapl:0/constraint_{0,1}_power_limit_uw
 ```
 
-The scripts check both settings independently, so they can apply CPU limits with the internal display disconnected. RAPL values cap CPU package power. Whole-system consumption also includes the display and other components. The scripts verify the active KScreen mode using `currentModeId` with a refresh rate tolerance below 0.1 Hz.
+The script checks both settings independently, so it can apply CPU limits with the internal display disconnected. RAPL values cap CPU package power. Whole-system consumption also includes the display and other components. The script verifies the active KScreen mode using `currentModeId` with a refresh rate tolerance below 0.1 Hz.
 
 ## Troubleshooting and tests
 
 ```bash
-# PowerDevil logs for this boot (the scripts log in Chinese)
+# PowerDevil logs for this boot (the script logs in Chinese)
 journalctl --user -b -u plasma-powerdevil -g '功耗回读|显示回读|电源配置'
 
 # An asterisk marks the active display mode
@@ -91,7 +95,7 @@ kscreen-doctor -o
 python3 -B -m unittest discover -s tests -v
 ```
 
-Profile script exit codes: 0 for success, 1 for a power or lock failure, 2 for a display failure, and 3 if both power and display settings failed.
+Profile script exit codes: 0 for success, 1 for a power or lock failure, 2 for a display failure, 3 if both power and display settings failed, and 64 for invalid arguments.
 
 When reporting an issue, share only relevant versions, errors and readings. Remove usernames, hostnames, serial numbers, UUIDs and personal paths. Keep full ACPI dumps and system logs private.
 
